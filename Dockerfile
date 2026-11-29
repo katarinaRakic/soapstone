@@ -1,5 +1,5 @@
 # Prvi stage, build: ovde je ceo Go, a u finalni image odavde ide samo binary.
-FROM golang:1.26 AS build
+FROM golang:1.27 AS build
 WORKDIR /src
 # Prvo samo spisak zavisnosti, da ovaj layer ostane u kešu dok se on ne promeni.
 COPY go.mod go.sum ./
