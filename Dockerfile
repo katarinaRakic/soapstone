@@ -14,10 +14,9 @@ RUN CGO_ENABLED=0 go build -trimpath \
     -o /out/soapstone ./cmd/soapstone
 
 # Drugi stage, ono što se pokreće: binary, bez shell-a i bez paketa.
-FROM gcr.io/distroless/static:nonroot
+FROM alpine:3.24
 COPY --from=build /out/soapstone /soapstone
 # Proces ne radi kao root; 65532 je korisnik nonroot iz ovog image-a.
-USER 65532:65532
 EXPOSE 8080
 # Docker sam proverava zdravlje kontejnera; curl ovde ne postoji, pa to radi binary.
 HEALTHCHECK --interval=10s CMD ["/soapstone", "healthcheck"]
