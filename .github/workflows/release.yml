@@ -2,9 +2,10 @@ name: Release
 on:
   push:
     tags: ['v*']
-# Pravljenje release-a menja repo, pa token mora da ima pravo pisanja.
+# Release menja repo (contents: write), a image se objavljuje kao paket (packages: write).
 permissions:
   contents: write
+  packages: write
 jobs:
   release:
     runs-on: ubuntu-latest
@@ -18,3 +19,30 @@ jobs:
       - run: gh release create "$GITHUB_REF_NAME" bin/soapstone --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}
+
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      # VERSION je ime taga, pa cela istorija ne treba.
+      - uses: actions/checkout@v7
+      - name: Build image-a
+        run: docker build --build-arg VERSION=$GITHUB_REF_NAME --build-arg COMMIT=$(git rev-parse --short HEAD) -t soapstone:ci .
+      - name: Prva kapija, trivy
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0
+        with:
+          image-ref: soapstone:ci
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+      - name: Druga kapija, pravila za image
+        run: |
+          docker inspect -f '{{.Config.User}}' soapstone:ci | grep -q 65532
+          docker run --rm --entrypoint sh soapstone:ci -c true 2>&1 | grep -q "executable file not found"
+          test "$(docker image inspect -f '{{.Size}}' soapstone:ci)" -lt 50000000
+          docker inspect -f '{{.Config.Healthcheck}}' soapstone:ci | grep -q healthcheck
+      # Bez uslova: release.yml se ionako pokreće samo na tag. Tag image-a je verzija bez v.
+      - name: Objava na GHCR
+        run: |
+          echo "${{ github.token }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+          docker tag soapstone:ci ghcr.io/katarinarakic/soapstone:${GITHUB_REF_NAME#v}
+          docker push ghcr.io/katarinarakic/soapstone:${GITHUB_REF_NAME#v}
