@@ -122,3 +122,44 @@ jobs:
       - name: Logovi servisa
         if: failure()
         run: docker compose logs
+
+  image:
+    # Image se pravi tek kad su prošle sve provere.
+    needs: [smoke, integration, compose]
+    runs-on: ubuntu-latest
+    # Kad se permissions napišu na job-u, sve što nije nabrojano je zabranjeno.
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      # Cela istorija i tagovi, da git describe --tags nađe poslednji tag.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Build image-a
+        run: docker build --build-arg VERSION=$(git describe --tags --always) --build-arg COMMIT=$(git rev-parse --short HEAD) -t soapstone:ci .
+      # Prva kapija: poznate ranjivosti, samo HIGH i CRITICAL za koje postoji ispravka.
+      - name: Prva kapija, trivy
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0
+        with:
+          image-ref: soapstone:ci
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+      # Druga kapija: četiri pravila za image za produkciju.
+      - name: Druga kapija, pravila za image
+        run: |
+          docker inspect -f '{{.Config.User}}' soapstone:ci | grep -q 65532
+          docker run --rm --entrypoint sh soapstone:ci -c true 2>&1 | grep -q "executable file not found"
+          test "$(docker image inspect -f '{{.Size}}' soapstone:ci)" -lt 50000000
+          docker inspect -f '{{.Config.Healthcheck}}' soapstone:ci | grep -q healthcheck
+      # Objava samo za push na main; na PR-u je ovaj step preskočen.
+      - name: Objava na GHCR
+        if: github.ref == 'refs/heads/main'
+        run: |
+          echo "${{ github.token }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+          SHA=$(git rev-parse --short HEAD)
+          docker tag soapstone:ci ghcr.io/katarinarakic/soapstone:sha-$SHA
+          docker tag soapstone:ci ghcr.io/katarinarakic/soapstone:latest
+          docker push ghcr.io/katarinarakic/soapstone:sha-$SHA
+          docker push ghcr.io/katarinarakic/soapstone:latest
