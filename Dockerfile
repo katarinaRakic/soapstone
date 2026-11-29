@@ -14,7 +14,7 @@ RUN CGO_ENABLED=0 go build -trimpath \
     -o /out/soapstone ./cmd/soapstone
 
 # Drugi stage, ono što se pokreće: binary, bez shell-a i bez paketa.
-FROM gcr.io/distroless/static:nonroot
+FROM golang:1.22
 COPY --from=build /out/soapstone /soapstone
 # Proces ne radi kao root; 65532 je korisnik nonroot iz ovog image-a.
 USER 65532:65532
