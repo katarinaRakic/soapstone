@@ -1,0 +1,12 @@
+version: 2
+updates:
+  # Akcije iz workflow-a (checkout, setup-go, trivy...).
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  # Image-i iz FROM redova Dockerfile-a.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
